@@ -1,6 +1,7 @@
 package telegram
 
 import (
+	"fmt"
 	"log"
 	"os"
 	"strconv"
@@ -11,10 +12,10 @@ import (
 )
 
 type Service interface {
-	CreateTask(ChatID int, Title string)
-	GetTasks() []models.User
-	DeleteTask(ID int)
-	CompleteTask(ID int)
+	CreateTask(ChatID int, Title string) error
+	GetTasks() ([]models.User, error)
+	DeleteTask(ID int) error
+	CompleteTask(ID int) error
 }
 
 type Telegram struct {
@@ -31,7 +32,7 @@ func (t *Telegram) Run() {
 		log.Panic(err)
 	}
 
-	bot.Debug = true
+	// bot.Debug = true
 
 	log.Printf("Authorized on account %s", bot.Self.UserName)
 
@@ -75,17 +76,35 @@ func (t *Telegram) Run() {
 				continue
 			}
 			title := cmdAndTitle[1]
-			t.telegram.CreateTask(int(update.Message.Chat.ID), title)
+			err := t.telegram.CreateTask(int(update.Message.Chat.ID), title)
+			if err != nil {
+				fmt.Println(err)
+				msg := tgbotapi.NewMessage(update.Message.Chat.ID, "Произошла ошибка, повторите попытку")
+				bot.Send(msg)
+				continue
+			}
 			msg := tgbotapi.NewMessage(update.Message.Chat.ID, "Задача добавлена в список")
 			bot.Send(msg)
 
 		case "/list":
-			tasks := t.telegram.GetTasks()
+			tasks, err := t.telegram.GetTasks()
+			if err != nil {
+				fmt.Println(err)
+				msg := tgbotapi.NewMessage(update.Message.Chat.ID, "Произошла ошибка, повторите попытку")
+				bot.Send(msg)
+				continue
+			}
 			for _, task := range tasks {
-				msg := tgbotapi.NewMessage(update.Message.Chat.ID, strconv.Itoa(task.ID)+". "+task.Title)
+				text := strconv.Itoa(task.ID) + ". " + task.Title
+				if task.Done {
+					text = text + " ✅"
+				} else {
+					text = text + " ❌"
+				}
+				msg := tgbotapi.NewMessage(update.Message.Chat.ID, text)
 				bot.Send(msg)
 			}
-		
+
 		case "/done":
 			if len(cmdAndTitle) != 2 {
 				msg := tgbotapi.NewMessage(update.Message.Chat.ID, "Неверная команда")
@@ -99,7 +118,12 @@ func (t *Telegram) Run() {
 				bot.Send(msg)
 				continue
 			}
-			t.telegram.CompleteTask(id)
+			err = t.telegram.CompleteTask(id)
+			if err != nil {
+				msg := tgbotapi.NewMessage(update.Message.Chat.ID, "Неверный ID")
+				bot.Send(msg)
+				continue
+			}
 			msg := tgbotapi.NewMessage(update.Message.Chat.ID, "Задача выполнена")
 			bot.Send(msg)
 			continue
@@ -118,8 +142,12 @@ func (t *Telegram) Run() {
 				continue
 			}
 
-			t.telegram.DeleteTask(id)
-
+			err = t.telegram.DeleteTask(id)
+			if err != nil {
+				msg := tgbotapi.NewMessage(update.Message.Chat.ID, "Неверный ID")
+				bot.Send(msg)
+				continue
+			}
 			msg := tgbotapi.NewMessage(update.Message.Chat.ID, "Задача удалена")
 			bot.Send(msg)
 
