@@ -42,10 +42,11 @@ func (s *Storage) CreateTask(ChatID int, Title string) error {
 	return err
 }
 
-func (s *Storage) GetTasks() ([]models.User, error) {
+func (s *Storage) GetTasks(ChatID int) ([]models.User, error) {
 	rows, err := s.pos.Query(context.Background(),
 		`SELECT id,chat_id,title,done
-	FROM tasks;`)
+		FROM tasks WHERE chat_id=$1;`,
+		ChatID)
 
 	if err != nil {
 		return nil, err
@@ -64,10 +65,11 @@ func (s *Storage) GetTasks() ([]models.User, error) {
 	return tasks, nil
 }
 
-func (s *Storage) DeleteTask(ID int) error {
+func (s *Storage) DeleteTask(ID int, ChatID int) error {
 	res, err := s.pos.Exec(context.Background(),
-		`DELETE FROM tasks WHERE id=$1;`,
-		ID)
+		`DELETE FROM tasks WHERE id=$1 AND chat_id=$2;`,
+		ID,
+		ChatID)
 
 	count := res.RowsAffected()
 
@@ -78,10 +80,11 @@ func (s *Storage) DeleteTask(ID int) error {
 	return err
 }
 
-func (s *Storage) CompleteTask(ID int) error {
+func (s *Storage) CompleteTask(ID int, ChatID int) error {
 	res, err := s.pos.Exec(context.Background(),
-		`UPDATE tasks SET done=TRUE WHERE id=$1;`,
-		ID)
+		`UPDATE tasks SET done=TRUE WHERE id=$1 AND chat_id=$2;`,
+		ID,
+		ChatID)
 
 	count := res.RowsAffected()
 

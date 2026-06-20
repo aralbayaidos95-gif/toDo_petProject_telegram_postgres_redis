@@ -13,9 +13,9 @@ import (
 
 type Service interface {
 	CreateTask(ChatID int, Title string) error
-	GetTasks() ([]models.User, error)
-	DeleteTask(ID int) error
-	CompleteTask(ID int) error
+	GetTasks(ChatID int) ([]models.User, error)
+	DeleteTask(ID int, ChatID int) error
+	CompleteTask(ID int, ChatID int) error
 }
 
 type Telegram struct {
@@ -32,7 +32,7 @@ func (t *Telegram) Run() {
 		log.Panic(err)
 	}
 
-	// bot.Debug = true
+	bot.Debug = true
 
 	log.Printf("Authorized on account %s", bot.Self.UserName)
 
@@ -87,20 +87,23 @@ func (t *Telegram) Run() {
 			bot.Send(msg)
 
 		case "/list":
-			tasks, err := t.telegram.GetTasks()
+			tasks, err := t.telegram.GetTasks(int(update.Message.Chat.ID))
 			if err != nil {
 				fmt.Println(err)
 				msg := tgbotapi.NewMessage(update.Message.Chat.ID, "Произошла ошибка, повторите попытку")
 				bot.Send(msg)
 				continue
 			}
+			msg := tgbotapi.NewMessage(update.Message.Chat.ID, "id| задачи")
+			bot.Send(msg)
 			for _, task := range tasks {
-				text := strconv.Itoa(task.ID) + ". " + task.Title
+				text := strconv.Itoa(task.ID) + ".   " + task.Title
 				if task.Done {
 					text = text + " ✅"
 				} else {
 					text = text + " ❌"
 				}
+
 				msg := tgbotapi.NewMessage(update.Message.Chat.ID, text)
 				bot.Send(msg)
 			}
@@ -118,7 +121,7 @@ func (t *Telegram) Run() {
 				bot.Send(msg)
 				continue
 			}
-			err = t.telegram.CompleteTask(id)
+			err = t.telegram.CompleteTask(id, int(update.Message.Chat.ID))
 			if err != nil {
 				msg := tgbotapi.NewMessage(update.Message.Chat.ID, "Неверный ID")
 				bot.Send(msg)
@@ -142,7 +145,7 @@ func (t *Telegram) Run() {
 				continue
 			}
 
-			err = t.telegram.DeleteTask(id)
+			err = t.telegram.DeleteTask(id, int(update.Message.Chat.ID))
 			if err != nil {
 				msg := tgbotapi.NewMessage(update.Message.Chat.ID, "Неверный ID")
 				bot.Send(msg)
