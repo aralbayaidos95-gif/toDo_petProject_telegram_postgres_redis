@@ -1,6 +1,11 @@
 package service
 
-import "to_do_pet/internal/models"
+import (
+	"fmt"
+	"to_do_pet/internal/models"
+
+	"github.com/redis/go-redis/v9"
+)
 
 type Storage interface {
 	CreateTask(ChatID int, Title string) error
@@ -9,26 +14,73 @@ type Storage interface {
 	CompleteTask(ID int, ChatID int) error
 }
 
-type Service struct {
-	service Storage
+type Redis interface {
+	GetTasks(ChatID int) ([]models.User, error)
+	SetTasks(ChatID int, tasks []models.User) error
+	DeleteTasks(ChatID int) error
 }
 
-func NewService(s Storage) *Service {
-	return &Service{service: s}
+type Service struct {
+	service Storage
+	redis   Redis
+}
+
+func NewService(s Storage, r Redis) *Service {
+	return &Service{service: s, redis: r}
 }
 
 func (s *Service) CreateTask(ChatID int, Title string) error {
-	return s.service.CreateTask(ChatID, Title)
+	if err := s.service.CreateTask(ChatID, Title); err != nil {
+		return err
+	}
+
+	tasks, err := s.service.GetTasks(ChatID)
+
+	if err != nil {
+		return err
+	}
+
+	return s.redis.SetTasks(ChatID, tasks)
 }
 
 func (s *Service) GetTasks(ChatID int) ([]models.User, error) {
-	return s.service.GetTasks(ChatID)
+	tasks, err := s.redis.GetTasks(ChatID)
+
+	if err == redis.Nil {
+		tasks, err := s.service.GetTasks(ChatID)
+		if err != nil {
+			return nil, err
+		}
+
+		if err := s.redis.SetTasks(ChatID, tasks); err != nil {
+			return nil, err
+		}
+		fmt.Println("данные из Postgresql")
+		return tasks, nil
+	}
+
+	if err != nil {
+		return nil, err
+	}
+	fmt.Println("Данные из Redis")
+
+	return tasks, nil
 }
 
 func (s *Service) DeleteTask(ID int, ChatID int) error {
-	return s.service.DeleteTask(ID, ChatID)
+
+	if err := s.service.DeleteTask(ID, ChatID); err != nil {
+		return err
+	}
+
+	return s.redis.DeleteTasks(ChatID)
 }
 
 func (s *Service) CompleteTask(ID int, ChatID int) error {
-	return s.service.CompleteTask(ID, ChatID)
+
+	if err := s.service.CompleteTask(ID, ChatID); err != nil {
+		return err
+	}
+
+	return s.redis.DeleteTasks(ChatID)
 }

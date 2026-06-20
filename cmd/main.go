@@ -9,9 +9,10 @@ import (
 
 func main() {
 
-	store := storage.NewStorage(os.Getenv("CONN_POSTGRES"))
+	pos := storage.NewStorage(os.Getenv("CONN_POSTGRES"))
+	red := storage.NewRedis(os.Getenv("CONN_STR_RDB"))
 
-	srv := service.NewService(store)
+	srv := service.NewService(pos, red)
 
 	bot := telegram.NewTelegram(srv)
 
